@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -450,9 +449,6 @@ func run(ctx context.Context, level *slog.LevelVar) error {
 	if *watchlistURL == "" {
 		return errors.New("IMDB_WATCHLIST_URL or -imdb-watchlist-url is required")
 	}
-	if *indexSource == "" {
-		return errors.New("PLEX_INDEX_URL or -plex-index-url is required")
-	}
 	plex := discover{baseURL: discoverURL, token: os.Getenv("PLEX_TOKEN")}
 	if plex.token == "" && discoverURL == defaultDiscoverURL {
 		return errors.New("PLEX_TOKEN is required unless PLEX_DISCOVER_URL points at an authenticating proxy")
@@ -475,9 +471,10 @@ func run(ctx context.Context, level *slog.LevelVar) error {
 	for _, t := range titles {
 		imdbIDs = append(imdbIDs, t.ID)
 	}
-	candidates, err := plexRatingKeys(ctx, *indexSource, imdbIDs)
-	if err != nil {
-		return err
+	candidates := make(map[string][]string)
+	if *indexSource != "" {
+		candidates, err = plexRatingKeys(ctx, *indexSource, imdbIDs)
+		if err != nil { return err }
 	}
 	plexItems, err := plex.watchlist(ctx)
 	if err != nil {
@@ -559,12 +556,8 @@ func run(ctx context.Context, level *slog.LevelVar) error {
 		slog.Warn("skipped Plex Discover lookups over the per-run limit", "limit", maxMatchLookups, "count", len(skipped), "imdb_ids", skipped)
 	}
 
+	// Add-only: existing Plex titles are never removed.
 	var toRemove []string
-	for _, key := range slices.Sorted(maps.Keys(plexItems)) {
-		if !wantedKeys[key] && !wantedIDs[plexItems[key].imdbID()] {
-			toRemove = append(toRemove, key)
-		}
-	}
 	slog.Info("planned watchlist changes",
 		"add", len(toAdd),
 		"remove", len(toRemove),
@@ -589,21 +582,6 @@ func run(ctx context.Context, level *slog.LevelVar) error {
 		}
 		slog.Info("added to Plex watchlist", attrs...)
 		added++
-	}
-	for _, key := range toRemove {
-		item := plexItems[key]
-		attrs := []any{"rating_key", key, "title", item.Title, "year", item.Year, "type", item.Type}
-		if dryRun {
-			slog.Info("would remove from Plex watchlist", attrs...)
-			continue
-		}
-		if err := plex.action(ctx, "removeFromWatchlist", key); err != nil {
-			slog.Error("failed to remove from Plex watchlist", append(attrs, "err", err)...)
-			failures++
-			continue
-		}
-		slog.Info("removed from Plex watchlist", attrs...)
-		removed++
 	}
 
 	slog.Info("finished sync",
