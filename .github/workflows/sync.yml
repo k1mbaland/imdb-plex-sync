@@ -1,6 +1,12 @@
-name: IMDb to Plex dry run
+name: IMDb to Plex import
 on:
   workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Add titles to existing Plex Watchlist (never delete)'
+        type: boolean
+        required: true
+        default: false
 permissions:
   contents: read
 jobs:
@@ -14,11 +20,11 @@ jobs:
           go-version-file: go.mod
       - name: Run tests
         run: go test ./...
-      - name: Preview additions without changing Plex
+      - name: Preview or import additions
         env:
           IMDB_CSV: ${{ secrets.IMDB_CSV }}
           PLEX_TOKEN: ${{ secrets.PLEX_TOKEN }}
-          DRY_RUN: "true"
+          DRY_RUN: ${{ inputs.apply && 'false' || 'true' }}
         run: |
           set -eu
           test -n "$IMDB_CSV" || { echo "IMDB_CSV is empty"; exit 1; }
