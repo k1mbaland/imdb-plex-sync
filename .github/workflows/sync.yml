@@ -16,7 +16,15 @@ jobs:
         run: go test ./...
       - name: Preview additions without changing Plex
         env:
-          IMDB_WATCHLIST_URL: ${{ secrets.IMDB_WATCHLIST_URL }}
+          IMDB_CSV: ${{ secrets.IMDB_CSV }}
           PLEX_TOKEN: ${{ secrets.PLEX_TOKEN }}
           DRY_RUN: "true"
-        run: go run .
+        run: |
+          set -eu
+          test -n "$IMDB_CSV" || { echo "IMDB_CSV is empty"; exit 1; }
+          umask 077
+          csv="$(mktemp)"
+          trap 'rm -f "$csv"' EXIT
+          printf '%s\n' "$IMDB_CSV" > "$csv"
+          unset IMDB_CSV
+          go run . -imdb-watchlist-url "$csv"
