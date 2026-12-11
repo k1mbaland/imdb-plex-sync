@@ -1,0 +1,22 @@
+name: IMDb to Plex dry run
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Run tests
+        run: go test ./...
+      - name: Preview additions without changing Plex
+        env:
+          IMDB_WATCHLIST_URL: ${{ secrets.IMDB_WATCHLIST_URL }}
+          PLEX_TOKEN: ${{ secrets.PLEX_TOKEN }}
+          DRY_RUN: "true"
+        run: go run .
